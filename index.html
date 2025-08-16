@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lamumu.Image.Fun</title>
+<style>
+    body {
+        background-color: #121212;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 0;
+    }
+    header {
+        background-color: #1e1e1e;
+        padding: 1rem;
+        text-align: center;
+        font-size: 1.5rem;
+        font-weight: bold;
+        color: #4CAF50;
+    }
+    .container {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 1rem;
+    }
+    .image-card {
+        background-color: #1e1e1e;
+        border-radius: 10px;
+        padding: 1rem;
+        margin: 1rem;
+        text-align: center;
+        width: 240px;
+        box-shadow: 0px 4px 8px rgba(0,0,0,0.4);
+    }
+    img {
+        max-width: 90%;
+        border-radius: 10px;
+    }
+    .buttons {
+        display: flex;
+        justify-content: space-around;
+        margin-top: 0.5rem;
+    }
+    button {
+        background-color: transparent;
+        border: none;
+        color: #4CAF50;
+        font-size: 1.2rem;
+        cursor: pointer;
+        transition: transform 0.2s;
+    }
+    button:hover {
+        transform: scale(1.2);
+    }
+    .likes {
+        margin-top: 0.5rem;
+        font-size: 0.9rem;
+        color: #ccc;
+    }
+    .support {
+        margin-top: 2rem;
+        text-align: center;
+    }
+    .support a {
+        color: #4CAF50;
+        text-decoration: none;
+        margin: 0 0.5rem;
+        transition: color 0.3s;
+    }
+    .support a:hover {
+        color: #66ff66;
+    }
+    .upload-btn {
+        display: block;
+        margin: 1rem auto;
+        padding: 0.5rem 1rem;
+        background-color: #4CAF50;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 1rem;
+    }
+    .upload-btn:hover {
+        background-color: #45a049;
+    }
+    .developer-credit {
+        margin-top: 2rem;
+        text-align: center;
+        font-size: 16px;
+        color: white;
+        font-family: Arial, sans-serif;
+    }
+    .developer-credit a {
+        color: #4CAF50 !important;
+        text-decoration: none;
+    }
+</style>
+</head>
+<body>
+
+<header>LAMUMU COLLECTION</header>
+
+<div class="support">
+    <h3>Support Community</h3>
+    LAMUMU :
+    <a href="https://x.com/lamumudotxyz" target="_blank">X</a> 
+    <a href="https://discord.gg/lamumudotxyz" target="_blank">Discord</a>
+    <br><br>
+    COMMON :
+    <a href="https://x.com/commondotxyz" target="_blank">X</a>
+    <a href="https://landing.common.xyz/" target="_blank">Website</a>
+</div>
+
+<button class="upload-btn" onclick="document.getElementById('fileInput').click()">Add Image</button>
+<input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="uploadImage(event)">
+
+<div class="container" id="imageContainer"></div>
+
+<!-- Firebase CDN SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js"></script>
+
+<script>
+// 🔹 Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyCa7B7JR5Q0GI2PqUw7EFS6fdj4CGjng54",
+  authDomain: "lamumu-debb6.firebaseapp.com",
+  projectId: "lamumu-debb6",
+  storageBucket: "lamumu-debb6.appspot.com", // ✅ fixed
+  messagingSenderId: "302996758676",
+  appId: "1:302996758676:web:85a4d6e2353ad592f5d481",
+  measurementId: "G-DSWMKDP3V7"
+};
+
+// ✅ Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+const storage = firebase.storage();
+
+// 🔹 Sign in anonymously
+auth.signInAnonymously().then(userCredential => {
+    window.currentUser = userCredential.user;
+    loadImages();
+});
+
+// 🔹 Load images from Firestore
+async function loadImages() {
+    db.collection("images").onSnapshot(snapshot => {
+        document.getElementById('imageContainer').innerHTML = "";
+        snapshot.forEach(doc => {
+            const data = doc.data();
+            addImageToPage(data.url, doc.id, data.likes || 0, data.uploader, data.storagePath);
+        });
+    });
+}
+
+// 🔹 Upload image
+async function uploadImage(event) {
+    let file = event.target.files[0];
+    if (file && window.currentUser) {
+        let storagePath = "uploads/" + Date.now() + "_" + file.name;
+        let storageRef = storage.ref(storagePath);
+        await storageRef.put(file);
+        let url = await storageRef.getDownloadURL();
+
+        // Save metadata to Firestore
+        let docRef = await db.collection("images").add({ 
+            url: url, 
+            likes: 0, 
+            uploader: window.currentUser.uid,
+            storagePath: storagePath
+        });
+
+        addImageToPage(url, docRef.id, 0, window.currentUser.uid, storagePath);
+    }
+}
+
+// 🔹 Like image
+async function likeImage(button, docId) {
+    let likesDiv = button.closest('.image-card').querySelector('.likes');
+    let currentLikes = parseInt(likesDiv.innerText);
+    let newLikes = currentLikes + 1;
+    likesDiv.innerText = newLikes + " Likes";
+
+    await db.collection("images").doc(docId).update({ likes: newLikes });
+}
+
+// 🔹 Add image card
+function addImageToPage(url, docId, likes, uploaderId, storagePath) {
+    let isOwner = (window.currentUser && window.currentUser.uid === uploaderId);
+    let deleteBtn = isOwner 
+        ? `<button onclick="deleteImage('${docId}', '${storagePath}', this)">🗑️</button>` 
+        : "";
+
+    let imgCard = document.createElement('div');
+    imgCard.classList.add('image-card');
+    imgCard.innerHTML = `
+        <img src="${url}" alt="Uploaded Image">
+        <div class="buttons">
+            <button onclick="downloadImage(this)">⬇</button>
+            <button onclick="likeImage(this, '${docId}')">❤️</button>
+            ${deleteBtn}
+        </div>
+        <div class="likes">${likes} Likes</div>
+    `;
+    document.getElementById('imageContainer').appendChild(imgCard);
+}
+
+// 🔹 Delete image (only for uploader)
+async function deleteImage(docId, storagePath, button) {
+    await db.collection("images").doc(docId).delete();
+    await storage.ref(storagePath).delete();
+    button.closest('.image-card').remove();
+}
+
+// 🔹 Download image
+function downloadImage(button) {
+    let img = button.closest('.image-card').querySelector('img');
+    let link = document.createElement('a');
+    link.href = img.src;
+    link.download = 'downloaded_image.jpg';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+</script>
+
+<div class="developer-credit">
+    Developed by: <a href="https://x.com/ciriyeck_goody" target="_blank">Goodyyy</a>
+</div>
+
+</body>
+</html>
